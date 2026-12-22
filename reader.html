@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Прочитанные книги</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%239c4a2f'/%3E%3Cpath d='M16 9.5C13.5 7.8 10 7.3 6 7.5v15.5c4-.2 7.5.3 10 2 2.5-1.7 6-2.2 10-2V7.5c-4-.2-7.5.3-10 2z' fill='%23faf8f4'/%3E%3Cpath d='M16 9.5v15.5' stroke='%239c4a2f' stroke-width='1.6'/%3E%3C/svg%3E">
+<style>
+  /* Same tokens as index.html */
+  :root {
+    --bg: #faf8f4;
+    --surface: #ffffff;
+    --text: #2b2a28;
+    --muted: #8a857c;
+    --accent: #9c4a2f;
+    --border: #e4dfd6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1b19;
+      --surface: #262522;
+      --text: #ece8e1;
+      --muted: #9a958c;
+      --accent: #e08a68;
+      --border: #3a3834;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: Georgia, "Times New Roman", serif;
+    line-height: 1.6;
+  }
+  main {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 40px 16px 64px;
+  }
+  a { color: var(--accent); }
+  .back {
+    display: inline-block;
+    margin-bottom: 24px;
+    color: var(--muted);
+    text-decoration: none;
+  }
+  .back:hover { color: var(--accent); }
+  article h1 {
+    font-size: 2rem;
+    font-weight: normal;
+    line-height: 1.25;
+    margin: 0 0 24px;
+  }
+  article h2 {
+    font-size: 1.45rem;
+    font-weight: normal;
+    margin: 36px 0 12px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+  article h3 {
+    font-size: 1.15rem;
+    font-weight: normal;
+    color: var(--accent);
+    margin: 28px 0 8px;
+  }
+  article h4, article h5, article h6 {
+    font-size: 1rem;
+    margin: 20px 0 6px;
+  }
+  article p { margin: 0 0 14px; }
+  article ul, article ol { margin: 0 0 14px; padding-left: 24px; }
+  article li { margin: 4px 0; }
+  article blockquote {
+    margin: 16px 0;
+    padding: 4px 16px;
+    border-left: 3px solid var(--accent);
+    background: var(--surface);
+    font-style: italic;
+  }
+  article blockquote p { margin: 8px 0; }
+  article hr {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 28px 0;
+  }
+  article code {
+    font-family: Consolas, monospace;
+    font-size: 0.9em;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 0 4px;
+  }
+  .table-wrap { overflow-x: auto; margin: 0 0 16px; }
+  article table {
+    border-collapse: collapse;
+    width: 100%;
+    background: var(--surface);
+    font-size: 0.95rem;
+  }
+  article th, article td {
+    border: 1px solid var(--border);
+    padding: 6px 10px;
+    text-align: left;
+    vertical-align: top;
+  }
+  article th { font-weight: normal; color: var(--muted); }
+  .error { color: var(--muted); font-style: italic; }
+</style>
+</head>
+<body>
+<main>
+  <a class="back" href="index.html">← Прочитанные книги</a>
+  <article id="content"></article>
+</main>
+<script>
+  const content = document.getElementById("content");
+  const file = new URLSearchParams(location.search).get("f");
+
+  function escapeHtml(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  // Inline markdown: code, links, bold, italic.
+  function inline(text) {
+    const codes = [];
+    let s = escapeHtml(text).replace(/`([^`]+)`/g, (_, c) => {
+      codes.push("<code>" + c + "</code>");
+      return "\u0000" + (codes.length - 1) + "\u0000";
+    });
+    s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, t, url) =>
+      /^(https?:|mailto:|#|[^:]*$)/i.test(url)
+        ? '<a href="' + url + '" target="_blank" rel="noopener">' + t + "</a>"
+        : t);
+    s = s.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+         .replace(/__(.+?)__/g, "<strong>$1</strong>")
+         .replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)/g, "$1<em>$2</em>")
+         .replace(/(^|[^_\w])_(?!\s)(.+?)_(?!\w)/g, "$1<em>$2</em>");
+    return s.replace(/\u0000(\d+)\u0000/g, (_, i) => codes[i]);
+  }
+
+  function splitRow(line) {
+    return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim());
+  }
+
+  // Block markdown: headings, rules, quotes, lists, tables, paragraphs.
+  function markdown(src) {
+    const lines = src
+      .replace(/\uE200[^\uE202]*\uE202/g, "")   // leftover chat citation markers
+      .replace(/\r\n?/g, "\n")
+      .split("\n");
+    const out = [];
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      let m;
+      if (!line.trim()) { i++; continue; }
+      if ((m = line.match(/^(#{1,6})\s+(.*?)\s*#*\s*$/))) {
+        out.push("<h" + m[1].length + ">" + inline(m[2]) + "</h" + m[1].length + ">");
+        i++; continue;
+      }
+      if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { out.push("<hr>"); i++; continue; }
+      if (/^\s*>/.test(line)) {
+        const quote = [];
+        while (i < lines.length && /^\s*>/.test(lines[i])) quote.push(lines[i++].replace(/^\s*>\s?/, ""));
+        out.push("<blockquote>" + markdown(quote.join("\n")) + "</blockquote>");
+        continue;
+      }
+      if (/^\s*\|/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
+        const head = splitRow(line);
+        i += 2;
+        let html = '<div class="table-wrap"><table><thead><tr>' +
+          head.map(c => "<th>" + inline(c) + "</th>").join("") + "</tr></thead><tbody>";
+        while (i < lines.length && /^\s*\|/.test(lines[i])) {
+          html += "<tr>" + splitRow(lines[i++]).map(c => "<td>" + inline(c) + "</td>").join("") + "</tr>";
+        }
+        out.push(html + "</tbody></table></div>");
+        continue;
+      }
+      if ((m = line.match(/^\s*([-*+]|\d+[.)])\s+/))) {
+        const ordered = /\d/.test(m[1]);
+        const itemRe = ordered ? /^\s*\d+[.)]\s+/ : /^\s*[-*+]\s+/;
+        const items = [];
+        while (i < lines.length && lines[i].trim()) {
+          if (itemRe.test(lines[i])) items.push(lines[i].replace(itemRe, ""));
+          else if (items.length && /^\s+/.test(lines[i])) items[items.length - 1] += " " + lines[i].trim();
+          else break;
+          i++;
+        }
+        const tag = ordered ? "ol" : "ul";
+        const start = ordered && parseInt(m[1], 10) !== 1 ? ' start="' + parseInt(m[1], 10) + '"' : "";
+        out.push("<" + tag + start + ">" + items.map(t => "<li>" + inline(t) + "</li>").join("") + "</" + tag + ">");
+        continue;
+      }
+      const para = [];
+      while (i < lines.length && lines[i].trim() &&
+             !/^(#{1,6}\s|\s*>|\s*([-*+]|\d+[.)])\s|\s*\|)/.test(lines[i]) &&
+             !/^\s*([-*_])(\s*\1){2,}\s*$/.test(lines[i])) {
+        para.push(lines[i++].trim());
+      }
+      out.push("<p>" + inline(para.join(" ")) + "</p>");
+    }
+    return out.join("\n");
+  }
+
+  function show(src) {
+    content.innerHTML = markdown(src);
+    const h1 = content.querySelector("h1");
+    if (h1) document.title = h1.textContent;
+  }
+
+  function fail() {
+    content.innerHTML = '<p class="error">Не удалось открыть файл.</p>';
+  }
+
+  // Opened from disk (file://) the browser won't let the page read Archive/*.md,
+  // so fall back to Archive/archive.js, which holds the same files as strings.
+  function fromBundle() {
+    const s = document.createElement("script");
+    s.src = "Archive/archive.js";
+    s.onload = () => (window.ARCHIVE && window.ARCHIVE[file] != null) ? show(window.ARCHIVE[file]) : fail();
+    s.onerror = fail;
+    document.head.appendChild(s);
+  }
+
+  if (!file || /[\\/]|\.\./.test(file)) {
+    fail();
+  } else {
+    fetch("Archive/" + encodeURIComponent(file))
+      .then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })
+      .then(show)
+      .catch(fromBundle);
+  }
+</script>
+</body>
+</html>
