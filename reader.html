@@ -148,7 +148,9 @@
   // Block markdown: headings, rules, quotes, lists, tables, paragraphs.
   function markdown(src) {
     const lines = src
-      .replace(/\uE200[^\uE202]*\uE202/g, "")   // leftover chat citation markers
+      // Leftover chat citation markers: \uE200cite\uE202turn…\uE202turn…\uE201
+      .replace(/[ \t]*\uE200[^\uE201]*\uE201/g, "")
+      .replace(/[\uE000-\uF8FF]/g, "")
       .replace(/\r\n?/g, "\n")
       .split("\n");
     const out = [];
